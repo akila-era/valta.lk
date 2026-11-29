@@ -2,14 +2,14 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { ArrowUp, ArrowUpRight, Check, Maximize2, Minimize2, RotateCcw, ShoppingCart, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Check, Maximize2, MessageCircle, Minimize2, RotateCcw, ShoppingCart, Volume2, VolumeX, X } from "lucide-react";
 import { AiLottie } from "./ai-lottie";
 import { Wave } from "./level-wave";
 import { AI_OPEN_EVENT } from "./ai-open";
 import { aiActions, useAiStore } from "@/store/ai";
 import type { FaceState } from "./robot-face";
 import { useAiChat } from "./use-ai-chat";
-import { stopLive } from "./gemini-live";
+import { liveActive, stopLive } from "./gemini-live";
 import { CatalogueImage } from "@/components/products/catalogue-image";
 import { formatLkr } from "@/lib/utils/money";
 import type { AiCompareItem, AiProduct } from "@/app/api/store/ai/route";
@@ -322,10 +322,48 @@ export function AiChatPanel({
  */
 const SHOW_LAUNCHER = true;
 
+/**
+ * Voice conversation in the background: a small bubble beside the floating robot shows what is being heard and said, so
+ * the shopper can keep browsing. No chat window opens (the chat button opens it when they want to type).
+ */
+function VoiceBubble({ chat, onStop }: { chat: ReturnType<typeof useAiChat>; onStop: () => void }) {
+  const { listening, speaking, busy, level, msgs, heard, go } = chat;
+  const last = msgs[msgs.length - 1];
+  const text = heard || last?.text || "";
+  const status = listening ? "Listening, go ahead..." : speaking ? "Speaking..." : busy ? "Thinking..." : "Connected";
+  const products = !heard && last?.role === "model" ? (last.products ?? []).slice(0, 3) : [];
+  return (
+    <div role="status" aria-live="polite" className="absolute bottom-[calc(100%-1rem)] right-3 w-72 max-w-[calc(100vw-1.5rem)] animate-ai-rise rounded-2xl border border-border bg-white p-3 text-left shadow-overlay md:right-2">
+      <div className="flex items-center gap-2 text-xs font-semibold text-muted">
+        <Wave level={listening ? level : speaking ? null : 0} />
+        <span className="min-w-0 flex-1 truncate">{status}</span>
+        <button type="button" onClick={onStop} aria-label="Stop the voice conversation" title="Stop" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-surface">
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+      {text && <p className={`mt-2 line-clamp-3 text-sm leading-5 ${last?.error && !heard ? "text-danger" : "text-ink"}`}>{heard || last?.role === "model" ? text : `\u201c${text}\u201d`}</p>}
+      {products.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {products.map((p) => (
+            <li key={p.slug}>
+              <button type="button" onClick={() => go(`/products/${encodeURIComponent(p.slug)}`)} className="rounded-full border border-border bg-surface px-3 py-1 text-xs text-ink hover:border-ink/40">
+                {p.name.length > 22 ? `${p.name.slice(0, 22)}\u2026` : p.name} &middot; {formatLkr(p.price)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function AiAssistant() {
   const { mode, listen } = useAiStore();
   const open = mode !== "closed";
   const docked = mode === "dock";
+  // The voice conversation lives here (not in a chat window), so it keeps going quietly while the shopper browses.
+  const bg = useAiChat({ active: !open, autoListen: listen && !open });
+  const voiceOn = !open && bg.live;
 
   // The floating robot is on every shop page. Pages that pin their own bar to the bottom of a phone (buy bar, cart total,
   // checkout total) get it lifted above that bar so it never covers a button.
@@ -350,15 +388,33 @@ export function AiAssistant() {
     <>
       {/* The floating launcher uses the animated robot (public/ai/ai-chatbot.json). */}
       {SHOW_LAUNCHER && !open && (
-        <button
-          type="button"
-          onClick={() => aiActions.open(false)}
-          aria-label="Open VOLTA AI shopping assistant"
-          title="Ask VOLTA AI"
-          className={`fixed ${lift ? "bottom-24" : "bottom-16"} right-0 z-40 h-32 w-32 transition-transform duration-200 hover:scale-110 active:scale-95 md:bottom-2 md:right-2 md:h-44 md:w-44`}
-        >
-          <AiLottie className="h-full w-full drop-shadow-[0_6px_10px_rgb(0_0_0/0.35)]" />
-        </button>
+        <div className={`fixed ${lift ? "bottom-24" : "bottom-16"} right-0 z-40 md:bottom-2 md:right-2`}>
+          {/* The home page face already shows what is heard and said, so the bubble is for every other page. */}
+          {voiceOn && path !== "/" && <VoiceBubble chat={bg} onStop={() => (liveActive() ? stopLive() : bg.toggleMic())} />}
+          {/* Tap the robot to talk: the conversation runs in the background. Tap again to stop. */}
+          <button
+            type="button"
+            onClick={() => (bg.canListen ? bg.toggleMic() : aiActions.open(false))}
+            aria-label={voiceOn ? "Stop the voice conversation" : bg.canListen ? "Talk to VOLTA AI" : "Open VOLTA AI shopping assistant"}
+            aria-pressed={bg.canListen ? voiceOn : undefined}
+            title={voiceOn ? "Tap to stop" : bg.canListen ? "Tap and talk to VOLTA AI" : "Ask VOLTA AI"}
+            className="relative block h-32 w-32 transition-transform duration-200 hover:scale-110 active:scale-95 md:h-44 md:w-44"
+          >
+            {voiceOn && <span aria-hidden className="absolute inset-4 rounded-full ring-4 ring-brand-500/50 animate-pulse" />}
+            <AiLottie className="relative h-full w-full drop-shadow-[0_6px_10px_rgb(0_0_0/0.35)]" />
+          </button>
+          {bg.canListen && (
+            <button
+              type="button"
+              onClick={() => aiActions.open(false)}
+              aria-label="Open the text chat"
+              title="Type to VOLTA AI"
+              className="absolute left-1 top-4 flex h-10 w-10 items-center justify-center rounded-full border border-border bg-white text-ink shadow-md transition-colors hover:bg-surface md:left-3"
+            >
+              <MessageCircle className="h-5 w-5" aria-hidden />
+            </button>
+          )}
+        </div>
       )}
 
       {open && (

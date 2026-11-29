@@ -296,7 +296,9 @@ export function useAiChat({ active = true, autoListen = false }: { active?: bool
 
   const go = useCallback(
     (href: string) => {
-      aiActions.dock(); // keep the chat with the shopper: it shrinks to a corner panel while the page changes
+      // An open chat shrinks to a corner panel while the page changes. A voice conversation that runs in the background
+      // (chat closed) stays in the background: no window appears.
+      if (aiActions.get().mode !== "closed") aiActions.dock();
       router.push(href);
     },
     [router],
@@ -316,7 +318,7 @@ export function useAiChat({ active = true, autoListen = false }: { active?: bool
           go(a.href);
           break;
         case "back":
-          aiActions.dock();
+          if (aiActions.get().mode !== "closed") aiActions.dock();
           router.back();
           break;
         case "scroll":
