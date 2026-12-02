@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { getDb } from "@/lib/db";
 import { encryptionConfigured, encryptSecret, decryptSecret } from "@/lib/erp/connection";
 import { checkKeyPair, invalidateKokoConfig, KOKO_ENVIRONMENTS } from "@/lib/payments/koko-config";
+import { normalizePem, pingKoko } from "@/lib/payments/koko";
 import { errorResponse, guard, json, readJson } from "@/lib/security/api";
 
 export const runtime = "nodejs";
@@ -79,7 +80,13 @@ export async function POST(req: Request) {
   if (!appUrl) return errorResponse(422, "APP_URL", "The public site URL must be an https:// address (Koko must be able to reach it).");
   const keyError = checkKeyPair(privateKey, publicKey);
   if (keyError) return errorResponse(422, "KEYS", keyError);
-  if (b.action === "test") return json({ ok: true, message: "The details look valid: the keys are readable and the private key can sign. Koko itself is only contacted when a customer pays or you recheck an order." });
+  if (b.action === "test") {
+    // The keys are readable. Now ask Koko itself (orderView with a made-up order id: nothing is created or charged) whether
+    // this merchant, plugin and API key are set up on its side, so the admin sees the real reason when they are not.
+    const ping = await pingKoko({ baseUrl: KOKO_ENVIRONMENTS[environment], merchantId, apiKey, pluginName, pluginVersion, privateKey: normalizePem(privateKey), publicKey: normalizePem(publicKey), appUrl });
+    if (!ping.ok) return errorResponse(422, `KOKO_${ping.code}`, `The keys are valid, but Koko is not ready: ${ping.message}`);
+    return json({ ok: true, message: `The keys are valid and ${ping.message}` });
+  }
 
   if (!encryptionConfigured()) return errorResponse(503, "NO_KEY", "Set SETTINGS_ENCRYPTION_KEY (32+ characters) on the server so the keys can be stored encrypted.");
   const data = {

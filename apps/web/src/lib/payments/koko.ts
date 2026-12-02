@@ -175,6 +175,60 @@ function parseBody(text: string, contentType: string): Record<string, string> | 
   return params.has("orderId") || params.has("status") ? Object.fromEntries(params.entries()) : null;
 }
 
+export interface KokoPing {
+  ok: boolean;
+  /** Short machine code: OK, UNREACHABLE, SERVER_ERROR, PLUGIN_MISSING, API_KEY, MERCHANT, SIGNATURE, REJECTED. */
+  code: string;
+  /** Plain words for the admin. */
+  message: string;
+}
+
+/**
+ * Asks Koko whether this merchant, plugin and API key are set up, using the orderView API with an order id that does
+ * not exist. It creates nothing and charges nothing. A merchant that is not ready gets a specific complaint from Koko
+ * (the plugin is not registered, the API key does not match, ...) and a Koko server fault answers HTTP 500; anything
+ * else means Koko got past those checks. Used by the admin "Check details" button.
+ */
+export async function pingKoko(cfg: KokoConfig, fetchImpl: typeof fetch = fetch): Promise<KokoPing> {
+  const env = /qaapi\./.test(cfg.baseUrl) ? "QA" : /devapi\./.test(cfg.baseUrl) ? "Dev" : "Production";
+  const fields = { _mId: cfg.merchantId, api_key: cfg.apiKey, _orderId: "VOLTA-CONNECTION-TEST", _pluginName: cfg.pluginName, _pluginVersion: cfg.pluginVersion };
+  let status = 0;
+  let text = "";
+  try {
+    const body = new URLSearchParams({ ...fields, signature: signData(buildOrderViewDataString(fields), cfg.privateKey) });
+    const res = await fetchImpl(`${cfg.baseUrl}/api/merchants/orderView`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: body.toString(),
+      signal: AbortSignal.timeout(15_000),
+      cache: "no-store",
+    });
+    status = res.status;
+    text = await res.text();
+  } catch {
+    return { ok: false, code: "UNREACHABLE", message: `Could not reach Koko (${env}). Check the internet connection of the server and try again.` };
+  }
+  let codes: string[] = [];
+  try {
+    const j = JSON.parse(text) as { validationFailures?: { code?: unknown }[] };
+    codes = (j.validationFailures ?? []).map((f) => String(f.code ?? ""));
+  } catch {
+    /* not JSON */
+  }
+  const has = (re: RegExp) => codes.some((c) => re.test(c));
+  if (status >= 500) {
+    return { ok: false, code: "SERVER_ERROR", message: `Koko's ${env} server answered with an error (HTTP ${status}, "SYSTEM_ERROR"). That is a fault on Koko's side: the merchant or plugin is not set up properly in their ${env} system. Ask Koko to check merchant ${cfg.merchantId}.` };
+  }
+  if (has(/merchantPluginDetail\.notExists/i)) {
+    return { ok: false, code: "PLUGIN_MISSING", message: `Koko ${env} has no plugin "${cfg.pluginName}" (version ${cfg.pluginVersion}) set up for this merchant. Ask Koko to create it for merchant ${cfg.merchantId}, or use the plugin name and version they gave you.` };
+  }
+  if (has(/apiKey\.invalid/i)) return { ok: false, code: "API_KEY", message: `Koko ${env} says this API key is not valid for plugin "${cfg.pluginName}". Check the API key Koko gave you for ${env}.` };
+  if (has(/entity ?ID/i)) return { ok: false, code: "MERCHANT", message: `Koko ${env} does not recognise this Merchant ID. Check it, and that it belongs to ${env}.` };
+  if (has(/signature/i)) return { ok: false, code: "SIGNATURE", message: `Koko ${env} says the signature is not valid. Check that the merchant private key is the one Koko gave you for ${env}.` };
+  if (status === 401 || status === 403) return { ok: false, code: "REJECTED", message: `Koko ${env} refused the request (HTTP ${status}). Check the Merchant ID and API key.` };
+  return { ok: true, code: codes[0] || "OK", message: `Koko ${env} accepted the Merchant ID, plugin and API key.` };
+}
+
 /**
  * Asks Koko for the state of one payment attempt. Returns null when the answer is unusable (network error, unexpected
  * shape, or a signature that does not verify); callers must then leave the attempt as it is.
