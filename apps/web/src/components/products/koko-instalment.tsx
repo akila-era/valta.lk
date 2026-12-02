@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import { createContext, useContext, useMemo } from "react";
+import { PAYZY_PARTS } from "@/lib/payments/instalments";
 import { formatLkr } from "@/lib/utils/money";
 
-/** Payzy splits a purchase into 4 monthly payments. */
-export const PAYZY_PARTS = 4;
+/** Payzy splits a purchase into 4 monthly payments (the number lives in lib/payments/instalments, shared with the AI assistant). */
+export { PAYZY_PARTS };
 
 const PartsContext = createContext({ parts: 0, payzy: false });
 

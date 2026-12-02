@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { CalendarClock } from "lucide-react";
 import { discountPercent, effectivePrice, isNewArrival } from "@/lib/erp/product-utils";
 import type { ErpProduct } from "@/lib/erp/types";
 import { formatLkr } from "@/lib/utils/money";
@@ -25,9 +25,10 @@ export function ProductCard({ product, priority }: { product: ErpProduct; priori
   const badge = pct ? { text: "Sale", cls: "bg-sale text-white" } : isNewArrival(product.publishedAt) && product.available ? { text: "New", cls: "bg-brand-500 text-on-brand" } : !product.available ? { text: "Out of stock", cls: "border border-border bg-white text-muted" } : null;
   const cartLine = { productId: product.id, variantKey: "", slug: product.slug, name: product.name, sku: product.sku, image: product.images[0], unitPrice: current };
   const action = !product.available ? (
-    <button type="button" disabled aria-label={`Notify me when ${title} is back`} className="btn btn-secondary min-h-10 w-full px-3">
-      <Bell className="h-4 w-4" aria-hidden /> Notify me
-    </button>
+    // Out of stock: the product page has the pre-order form.
+    <Link href={`/products/${product.slug}#preorder`} aria-label={`Pre-order ${title}`} className="btn btn-secondary min-h-10 w-full px-3">
+      <CalendarClock className="h-4 w-4" aria-hidden /> Pre-order
+    </Link>
   ) : canAdd ? (
     <AddToCartButton line={cartLine} compact />
   ) : (

@@ -378,3 +378,47 @@ model PayzyConnectionConfig {
   updatedBy            String?
   updatedAt            DateTime @updatedAt
 }
+
+/// A pre-order request for a product that is out of stock. It is NOT an ERP order and nothing is paid online: staff
+/// contact the customer (WhatsApp or phone) to confirm payment and the order, then place the real order. Status:
+/// NEW until staff contact the customer, CONTACTED after that, CLOSED when it became an order or was dropped.
+model PreOrderRequest {
+  id          String   @id @default(cuid())
+  /// "PRE-XXXXXX": the reference shown to the customer.
+  ref         String   @unique
+  erpItemId   String
+  productName String
+  productSlug String
+  sku         String?
+  quantity    Int      @default(1)
+  name        String
+  phone       String
+  email       String?
+  city        String?
+  note        String?
+  status      String   @default("NEW")
+  /// Columns kept for the WhatsApp confirmation of the earlier version (they exist in the database); not used by the website now.
+  waStatus    String?
+  waError     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+/// The linked WhatsApp device's session (QR linking mode), encrypted with SETTINGS_ENCRYPTION_KEY. Kept in the
+/// database so the server reconnects after a restart without a new QR scan. Never sent to any browser.
+model WhatsAppAuth {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+/// Settings staff change in the admin (one JSON value per key, validated by the code that reads it), e.g. the WhatsApp
+/// connection and the pre-order message templates. Never prices, stock or anything the ERP owns.
+model StoreSetting {
+  key       String   @id
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+}

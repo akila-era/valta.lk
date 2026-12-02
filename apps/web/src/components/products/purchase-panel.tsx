@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, MessageCircle, Minus, Plus, RefreshCw, ShieldCheck, Truck, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarClock, Check, MessageCircle, Minus, Plus, RefreshCw, ShieldCheck, Truck, Wallet, type LucideIcon } from "lucide-react";
 import { effectivePrice, quantityCap, variantChoiceRequired } from "@/lib/erp/product-utils";
 import { cartActions } from "@/store/cart";
 import { MAX_LINE_QTY } from "@/lib/utils/cart-math";
 import { formatLkr } from "@/lib/utils/money";
 import { KokoInstalment } from "./koko-instalment";
+import { PreorderForm } from "./preorder-form";
 import { Price } from "./price";
 import { useVariantChoice } from "./variant-choice";
 import { WishlistButton } from "./wishlist-button";
@@ -63,6 +64,8 @@ export function PurchasePanel({ product, offerNames = {}, deliveryCharge, cod = 
   const stock = variant ? variant.purchasableQuantity : product.purchasableQuantity;
   const maxQty = quantityCap(stock, MAX_LINE_QTY);
   const purchasable = chosen && product.available && (variant ? variant.available : true);
+  // Nothing of this product is in stock: it can be pre-ordered (a request staff follow up; no online payment).
+  const preorderable = !product.available;
 
   const unit = useMemo(() => effectivePrice({ price, salePrice }), [price, salePrice]);
   const sku = variant?.sku ?? product.sku;
@@ -158,6 +161,17 @@ export function PurchasePanel({ product, offerNames = {}, deliveryCharge, cod = 
         {sku ? <p className="ml-auto text-xs text-muted">SKU: {sku}</p> : null}
       </div>
 
+      {preorderable ? (
+        <div ref={actionsRef}>
+          {compact ? (
+            <Link href={`/products/${product.slug}#preorder`} className="btn-primary btn-lg w-full">
+              <CalendarClock className="h-4 w-4" aria-hidden /> Pre-order
+            </Link>
+          ) : (
+            <PreorderForm productId={product.id} productName={product.name} whatsapp={whatsapp} />
+          )}
+        </div>
+      ) : (
       <div ref={actionsRef} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div className="flex h-12 w-fit items-center rounded-md border border-border bg-bg" role="group" aria-label="Quantity">
           <button type="button" className="btn-ghost px-3" aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))}>
@@ -184,6 +198,7 @@ export function PurchasePanel({ product, offerNames = {}, deliveryCharge, cod = 
           </button>}
         </div>
       </div>
+      )}
       {!compact && whatsapp ? (
         <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Hi, I'd like to ask about ${product.name}`)}`} target="_blank" rel="noopener noreferrer" className="btn btn-secondary w-full">
           <MessageCircle className="h-4 w-4 text-success" aria-hidden /> Ask about this product on WhatsApp
@@ -208,7 +223,12 @@ export function PurchasePanel({ product, offerNames = {}, deliveryCharge, cod = 
             )}
             <p className="hidden min-w-0 flex-1 truncate text-sm font-semibold text-ink lg:block">{product.name}</p>
             <p className="min-w-0 flex-1 truncate text-base font-semibold tabular-nums text-ink lg:flex-none">{formatLkr(unit)}</p>
-            {mustChoose && !variant ? (
+            {preorderable ? (
+              // Out of stock: the bar offers the pre-order form instead of dead buy buttons.
+              <a href="#preorder" className="btn-primary shrink-0 px-5">
+                Pre-order
+              </a>
+            ) : mustChoose && !variant ? (
               // A variant product cannot be added until an option is chosen: take the shopper to the options instead of a dead button.
               <button type="button" className="btn-dark shrink-0 px-5" onClick={() => optionsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" })}>
                 Select option
