@@ -44,6 +44,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Dev only: lets the live-reload connection work when the site is opened as 127.0.0.1 or from another device on the network.
   allowedDevOrigins: ["127.0.0.1", "localhost", "*.local", "192.168.*.*", "10.*.*.*"],
+  // The WhatsApp Web client (QR linking) and its logger run as plain Node packages, not bundled.
+  serverExternalPackages: ["@whiskeysockets/baileys", "pino"],
   images: {
     // Product images are served from hosts listed in ERP_IMAGE_HOSTS (comma separated).
     remotePatterns: imageHosts(),

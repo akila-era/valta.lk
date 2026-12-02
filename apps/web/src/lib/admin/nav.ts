@@ -48,6 +48,7 @@ export const NAV: NavGroup[] = [
       { label: "Dispatched", href: "/admin/orders?status=DISPATCHED" },
       { label: "Completed", href: "/admin/orders?status=DELIVERED" },
       { label: "Cancelled", href: "/admin/orders?status=CANCELLED" },
+      { label: "Pre-orders", href: "/admin/orders/preorders" },
     ],
   },
   {
@@ -55,6 +56,7 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "All Customers", href: "/admin/customers", deep: true },
       { label: "Customer Order History", href: "/admin/customers/history" },
+      { label: "WhatsApp", href: "/admin/whatsapp" },
     ],
   },
   {
